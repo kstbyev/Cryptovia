@@ -13,28 +13,42 @@ struct ProductDetailView: View {
     @Environment(\.presentationMode) var presentationMode
 
     private var productIcon: String {
-        switch viewModel.product.name.lowercased() {
-        case let name where name.contains("coffee"):
-            return "cup.and.saucer.fill"
-        case let name where name.contains("book"):
-            return "book.fill"
-        case let name where name.contains("headphone"):
-            return "headphones"
-        default:
-            return "gift.fill"
+        switch viewModel.product.category {
+        case .electronics:
+            if viewModel.product.name.lowercased().contains("iphone") {
+                return "iphone.gen3"
+            } else if viewModel.product.name.lowercased().contains("macbook") {
+                return "laptopcomputer"
+            } else if viewModel.product.name.lowercased().contains("ipad") {
+                return "tablet"
+            } else if viewModel.product.name.lowercased().contains("airpods") || viewModel.product.name.lowercased().contains("head") {
+                return "headphones"
+            } else if viewModel.product.name.lowercased().contains("watch") {
+                return "applewatch"
+            } else {
+                return "gearshape"
+            }
+        case .digital:
+            if viewModel.product.name.lowercased().contains("gift") {
+                return "gift.fill"
+            } else if viewModel.product.name.lowercased().contains("spotify") {
+                return "music.note.list"
+            } else if viewModel.product.name.lowercased().contains("course") {
+                return "graduationcap.fill"
+            } else if viewModel.product.name.lowercased().contains("ticket") {
+                return "ticket.fill"
+            } else {
+                return "creditcard.fill"
+            }
         }
     }
 
     private var gradientColors: [Color] {
-        switch viewModel.product.name.lowercased() {
-        case let name where name.contains("coffee"):
-            return [Color.orange.opacity(0.8), Color.brown.opacity(0.6)]
-        case let name where name.contains("book"):
+        switch viewModel.product.category {
+        case .electronics:
             return [Color.blue.opacity(0.8), Color.purple.opacity(0.6)]
-        case let name where name.contains("headphone"):
+        case .digital:
             return [Color.green.opacity(0.8), Color.teal.opacity(0.6)]
-        default:
-            return [Color.pink.opacity(0.8), Color.purple.opacity(0.6)]
         }
     }
 

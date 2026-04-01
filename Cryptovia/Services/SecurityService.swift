@@ -16,6 +16,8 @@ class SecurityService {
     
     // Face ID / PIN authentication
     func authenticateUser() async throws -> Bool {
+        SecurityEventLogger.shared.log(.authAttempt, details: "History access requested")
+        
         let context = LAContext()
         var error: NSError?
         
@@ -26,8 +28,12 @@ class SecurityService {
         return try await withCheckedThrowingContinuation { continuation in
             context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Authenticate to access secure features") { success, error in
                 if let error = error {
+                    SecurityEventLogger.shared.log(.authFailed, details: error.localizedDescription)
                     continuation.resume(throwing: error)
                 } else {
+                    if success {
+                        SecurityEventLogger.shared.log(.authSuccess, details: "Biometric authentication succeeded")
+                    }
                     continuation.resume(returning: success)
                 }
             }
@@ -98,6 +104,18 @@ class SecurityService {
             let data = try JSONEncoder().encode(addresses)
             try saveToKeychain(key: "trusted_addresses", value: String(data: data, encoding: .utf8)!)
         }
+    }
+    
+    func removeTrustedAddress(_ address: String) {
+        var addresses = getTrustedAddresses()
+        addresses.removeAll { $0 == address }
+        
+        guard let data = try? JSONEncoder().encode(addresses),
+              let string = String(data: data, encoding: .utf8) else {
+            return
+        }
+        
+        try? saveToKeychain(key: "trusted_addresses", value: string)
     }
     
     // Security settings

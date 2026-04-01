@@ -70,6 +70,13 @@ class PaymentConfirmViewModel: ObservableObject {
                 self.gasOptions = options
                 self.selectedGasOption = options.first(where: { $0.speed == .medium })
                 self.isLoadingGas = false
+                
+                if let expensiveOption = options.first(where: { $0.costUSD >= 2.0 }) {
+                    SecurityEventLogger.shared.log(
+                        .highGasWarning,
+                        details: "Gas option \(expensiveOption.displayName) cost \(expensiveOption.costUSD)"
+                    )
+                }
             }
         }
     }
@@ -83,7 +90,15 @@ class PaymentConfirmViewModel: ObservableObject {
         // Mock seller address - in real app, this would be dynamic
         let sellerAddress = "0x1234567890123456789012345678901234567890"
         let trusted = SecurityService.shared.getTrustedAddresses()
-        showAddressWarning = !trusted.contains(sellerAddress)
+        let isTrusted = trusted.contains(sellerAddress)
+        showAddressWarning = !isTrusted
+        
+        if !isTrusted {
+            SecurityEventLogger.shared.log(
+                .untrustedAddress,
+                details: "Untrusted seller address \(sellerAddress)"
+            )
+        }
     }
     
     func addToTrustedAddresses() {

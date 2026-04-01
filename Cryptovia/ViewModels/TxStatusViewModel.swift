@@ -8,6 +8,7 @@
 import SwiftUI
 import Combine
 
+@MainActor
 class TxStatusViewModel: ObservableObject {
     @Published var status: TxStatus = .pending
     @Published var confirmations = 0
@@ -17,63 +18,81 @@ class TxStatusViewModel: ObservableObject {
     @Published var canGoToHistory = false
     
     let txHash: String
-    private var timer: Timer?
-    private var cancellables = Set<AnyCancellable>()
+    private var monitoringTask: Task<Void, Never>?
+    private let isDemo: Bool
     
     init(txHash: String) {
         self.txHash = txHash
+        self.isDemo = SecurityService.shared.isDemoModeEnabled()
         startMonitoring()
     }
     
     deinit {
-        timer?.invalidate()
+        monitoringTask?.cancel()
     }
     
+    // MARK: - Monitoring
+    
     func startMonitoring() {
-        // Initial check
-        checkStatus()
-        
-        // Set up timer for periodic checks
-        timer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
-            self?.checkStatus()
+        monitoringTask?.cancel()
+        monitoringTask = Task { [weak self] in
+            guard let self else { return }
+            
+            await self.checkStatus()
+            
+            while !Task.isCancelled {
+                let isDone = self.status != .pending || self.confirmations >= self.maxConfirmations
+                if isDone { break }
+                
+                let delay: UInt64 = self.isDemo ? 3_000_000_000 : 10_000_000_000
+                try? await Task.sleep(nanoseconds: delay)
+                
+                if Task.isCancelled { break }
+                await self.checkStatus()
+            }
         }
     }
     
-    func checkStatus() {
-        Task {
-            do {
-                let status = try await RpcStatusService.shared.getTransactionStatus(txHash: txHash)
-                let confirmations = try await RpcStatusService.shared.getConfirmations(txHash: txHash)
+    func checkStatus() async {
+        do {
+            let newStatus: TxStatus
+            let newConfirmations: Int
+            
+            if isDemo {
+                (newStatus, newConfirmations) = await DemoPaymentService.shared.simulateConfirmations(txHash: txHash)
+            } else {
+                newStatus = try await RpcStatusService.shared.getTransactionStatus(txHash: txHash)
+                newConfirmations = try await RpcStatusService.shared.getConfirmations(txHash: txHash)
+            }
+            
+            self.status = newStatus
+            self.confirmations = min(newConfirmations, maxConfirmations)
+            self.isLoading = false
+            self.errorMessage = nil
+            
+            if newStatus != .pending || newConfirmations >= maxConfirmations {
+                self.canGoToHistory = true
+                monitoringTask?.cancel()
+                HistoryStore.shared.updateTransactionStatus(txHash: txHash, status: newStatus)
                 
-                await MainActor.run {
-                    self.status = status
-                    self.confirmations = min(confirmations, self.maxConfirmations)
-                    self.isLoading = false
-                    
-                    if status != .pending || confirmations >= self.maxConfirmations {
-                        self.canGoToHistory = true
-                        self.timer?.invalidate()
-                        self.timer = nil
-                        
-                        // Update in history store
-                        HistoryStore.shared.updateTransactionStatus(txHash: self.txHash, status: status)
-                    }
-                }
-            } catch {
-                await MainActor.run {
-                    self.errorMessage = "Failed to check transaction status"
-                    self.isLoading = false
-                }
+                let eventType: SecurityEvent.EventType = newStatus == .success ? .txConfirmed : .txFailed
+                SecurityEventLogger.shared.log(eventType, details: "Hash: \(txHash.prefix(10))...")
+            }
+        } catch {
+            self.isLoading = false
+            if !isDemo {
+                self.errorMessage = "Checking status... (configure RPC endpoint for real-time updates)"
             }
         }
     }
     
     func forceComplete() {
+        monitoringTask?.cancel()
         status = .success
         confirmations = maxConfirmations
         canGoToHistory = true
-        timer?.invalidate()
-        timer = nil
+        errorMessage = nil
         HistoryStore.shared.updateTransactionStatus(txHash: txHash, status: .success)
+        SecurityEventLogger.shared.log(.txConfirmed, details: "Manually completed")
     }
 }

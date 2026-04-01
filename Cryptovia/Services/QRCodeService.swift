@@ -26,3 +26,4 @@ class QRCodeService {
         return UIImage(cgImage: cgImage)
     }
 }
+

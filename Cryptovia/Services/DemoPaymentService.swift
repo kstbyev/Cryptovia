@@ -9,40 +9,80 @@ import Foundation
 
 class DemoPaymentService {
     static let shared = DemoPaymentService()
-    
-    func simulatePayment(cryptoAmount: Double, token: String, address: String) async throws -> String {
-        // Simulate network delay
-        try await Task.sleep(nanoseconds: 2_000_000_000) // 2 seconds
-        
-        // Generate fake txHash
-        let fakeTxHash = "0x" + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(64)
-        
-        // Create demo transaction record
+
+    private var confirmationCounters: [String: Int] = [:]
+
+    // MARK: - Gas Options
+
+    func simulateGasOptions() -> [GasOption] {
+        [
+            GasOption(speed: .slow,   gasPrice: 12.0, estimatedTime: "5-10 min", costUSD: 0.60),
+            GasOption(speed: .medium, gasPrice: 25.0, estimatedTime: "1-3 min",  costUSD: 1.25),
+            GasOption(speed: .fast,   gasPrice: 65.0, estimatedTime: "<30 sec",  costUSD: 3.20)
+        ]
+    }
+
+    // MARK: - Wallet Connection
+
+    func simulateWalletConnection() async -> String {
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        return generateDemoAddress()
+    }
+
+    // MARK: - Transaction
+
+    func simulateTransaction(amount: Double, token: String, to address: String) async -> String {
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+
+        let hash = generateDemoTxHash()
+
         let record = TxRecord(
-            amount: cryptoAmount,
+            amount: amount,
             token: token,
             address: address,
             status: .pending,
-            txHash: String(fakeTxHash),
+            txHash: hash,
             isDemo: true
         )
-        
-        HistoryStore.shared.saveTransaction(record)
-        
-        // Simulate status change after delay
-        Task {
-            try? await Task.sleep(nanoseconds: 10_000_000_000) // 10 seconds
-            HistoryStore.shared.updateTransactionStatus(txHash: String(fakeTxHash), status: .success)
+
+        // ✅ saveTransaction — правильный метод из твоего HistoryStore
+        await MainActor.run {
+            HistoryStore.shared.saveTransaction(record)
         }
-        
-        return String(fakeTxHash)
+
+        // ✅ Без txSent и без isDemo — под твой SecurityEventLogger
+        SecurityEventLogger.shared.log(.txConfirmed, details: "Demo tx sent: \(hash.prefix(10))...")
+
+        return hash
     }
-    
-    func simulateGasOptions() -> [GasOption] {
-        return [
-            GasOption(speed: .slow, gasPrice: 10.0, estimatedTime: "5-10 min", costUSD: 0.5),
-            GasOption(speed: .medium, gasPrice: 20.0, estimatedTime: "1-3 min", costUSD: 1.0),
-            GasOption(speed: .fast, gasPrice: 50.0, estimatedTime: "<30 sec", costUSD: 2.5)
-        ]
+
+    // MARK: - Confirmations
+
+    func simulateConfirmations(txHash: String) async -> (status: TxStatus, confirmations: Int) {
+        try? await Task.sleep(nanoseconds: 500_000_000)
+
+        let current = confirmationCounters[txHash, default: 0]
+        let next = min(current + Int.random(in: 2...4), 12)
+        confirmationCounters[txHash] = next
+
+        let status: TxStatus = next >= 3 ? .success : .pending
+        return (status, next)
+    }
+
+    // MARK: - QR URI
+
+    func generateDemoWCUri() -> String {
+        let key = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        return "wc:\(key)@2?relay-protocol=irn&symKey=\(key)"
+    }
+
+    // MARK: - Generators
+
+    func generateDemoAddress() -> String {
+        "0x" + String((0..<40).map { _ in "0123456789abcdef".randomElement()! })
+    }
+
+    func generateDemoTxHash() -> String {
+        "0x" + String((0..<64).map { _ in "0123456789abcdef".randomElement()! })
     }
 }

@@ -79,9 +79,17 @@ struct HistoryView: View {
                 }
             }
             .navigationTitle("Transaction History")
-            .navigationBarItems(trailing: NavigationLink(destination: SecuritySettingsView()) {
-                Image(systemName: "gear")
-            })
+            .navigationBarItems(
+                trailing:
+                    HStack(spacing: 16) {
+                        NavigationLink(destination: SecurityDashboardView()) {
+                            Image(systemName: "shield.lefthalf.filled")
+                        }
+                        NavigationLink(destination: SecuritySettingsView()) {
+                            Image(systemName: "gear")
+                        }
+                    }
+            )
         }
     }
 }

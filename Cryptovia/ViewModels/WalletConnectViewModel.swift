@@ -88,3 +88,4 @@ class WalletConnectViewModel: ObservableObject {
         return QRCodeService.shared.generateQRCode(from: uri)
     }
 }
+

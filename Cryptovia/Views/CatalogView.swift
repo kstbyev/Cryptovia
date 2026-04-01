@@ -10,6 +10,7 @@ import SwiftUI
 struct CatalogView: View {
     @StateObject private var viewModel = CatalogViewModel()
     @State private var selectedProduct: Product?
+    @State private var showExperiment = false
 
     var body: some View {
         NavigationView {
@@ -29,16 +30,90 @@ struct CatalogView: View {
                 VStack(spacing: 0) {
                     // Header
                     VStack(spacing: 8) {
-                        Text("🛍️ Cryptovia")
-                            .font(.system(size: 32, weight: .bold, design: .rounded))
+                        Text("🎧 Cryptovia Tech Store")
+                            .font(.system(size: 28, weight: .bold, design: .rounded))
                             .foregroundColor(.primary)
 
-                        Text("Secure Crypto Payments")
+                        Text("Electronics & digital goods — pay with crypto")
                             .font(.subheadline)
                             .foregroundColor(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 24)
                     }
-                    .padding(.top, 20)
-                    .padding(.bottom, 10)
+                    .padding(.top, 16)
+                    .padding(.bottom, 8)
+
+                    // Research experiment banner
+                    Button(action: { showExperiment = true }) {
+                        HStack(spacing: 14) {
+                            ZStack {
+                                Circle()
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [.purple, .blue],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
+                                    )
+                                    .frame(width: 44, height: 44)
+                                Image(systemName: "flask.fill")
+                                    .font(.system(size: 20, weight: .medium))
+                                    .foregroundColor(.white)
+                            }
+
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Security Experiment")
+                                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                                    .foregroundColor(.primary)
+                                Text("Compare protected vs unprotected payment flow")
+                                    .font(.system(size: 12, design: .rounded))
+                                    .foregroundColor(.secondary)
+                            }
+
+                            Spacer()
+
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(.secondary)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 14)
+                        .background(
+                            RoundedRectangle(cornerRadius: 16)
+                                .fill(Color(.systemBackground))
+                                .shadow(color: Color.purple.opacity(0.12), radius: 10, x: 0, y: 4)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 16)
+                                        .stroke(Color.purple.opacity(0.15), lineWidth: 1)
+                                )
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 8)
+
+                    // Category filter
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            CategoryFilterButton(
+                                title: "All",
+                                isSelected: viewModel.selectedCategory == nil
+                            ) {
+                                viewModel.selectCategory(nil)
+                            }
+
+                            ForEach(ProductCategory.allCases) { category in
+                                CategoryFilterButton(
+                                    title: category.displayName,
+                                    isSelected: viewModel.selectedCategory == category
+                                ) {
+                                    viewModel.selectCategory(category)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 4)
+                    }
 
                     if viewModel.isLoading {
                         VStack(spacing: 20) {
@@ -91,10 +166,19 @@ struct CatalogView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .navigationBarHidden(true)
+            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarItems(trailing:
+                NavigationLink(destination: HistoryView()) {
+                    Image(systemName: "clock.fill")
+                        .foregroundColor(.blue)
+                }
+            )
             .sheet(item: $selectedProduct) { product in
                 ProductDetailView(viewModel: viewModel.selectProduct(product))
                     .transition(.move(edge: .bottom))
+            }
+            .sheet(isPresented: $showExperiment) {
+                ResearchExperimentView()
             }
         }
         .navigationViewStyle(.stack)
@@ -105,28 +189,42 @@ struct ProductCard: View {
     let product: Product
 
     private var productIcon: String {
-        switch product.name.lowercased() {
-        case let name where name.contains("coffee"):
-            return "cup.and.saucer.fill"
-        case let name where name.contains("book"):
-            return "book.fill"
-        case let name where name.contains("headphone"):
-            return "headphones"
-        default:
-            return "gift.fill"
+        switch product.category {
+        case .electronics:
+            if product.name.lowercased().contains("iphone") {
+                return "iphone.gen3"
+            } else if product.name.lowercased().contains("macbook") {
+                return "laptopcomputer"
+            } else if product.name.lowercased().contains("ipad") {
+                return "tablet"
+            } else if product.name.lowercased().contains("airpods") || product.name.lowercased().contains("head") {
+                return "headphones"
+            } else if product.name.lowercased().contains("watch") {
+                return "applewatch"
+            } else {
+                return "gearshape"
+            }
+        case .digital:
+            if product.name.lowercased().contains("gift") {
+                return "gift.fill"
+            } else if product.name.lowercased().contains("spotify") {
+                return "music.note.list"
+            } else if product.name.lowercased().contains("course") {
+                return "graduationcap.fill"
+            } else if product.name.lowercased().contains("ticket") {
+                return "ticket.fill"
+            } else {
+                return "creditcard.fill"
+            }
         }
     }
 
     private var gradientColors: [Color] {
-        switch product.name.lowercased() {
-        case let name where name.contains("coffee"):
-            return [Color.orange.opacity(0.7), Color.brown.opacity(0.5)]
-        case let name where name.contains("book"):
-            return [Color.blue.opacity(0.7), Color.purple.opacity(0.5)]
-        case let name where name.contains("headphone"):
-            return [Color.green.opacity(0.7), Color.teal.opacity(0.5)]
-        default:
-            return [Color.pink.opacity(0.7), Color.purple.opacity(0.5)]
+        switch product.category {
+        case .electronics:
+            return [Color.blue.opacity(0.8), Color.purple.opacity(0.6)]
+        case .digital:
+            return [Color.green.opacity(0.8), Color.teal.opacity(0.6)]
         }
     }
 
@@ -182,6 +280,30 @@ struct ProductCard: View {
                 .shadow(color: Color.black.opacity(0.08), radius: 12, x: 0, y: 6)
         )
         .scaleEffect(1.0)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: true)
     }
 }
+
+struct CategoryFilterButton: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+    
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 14, weight: .medium, design: .rounded))
+                .foregroundColor(isSelected ? .white : .blue)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(
+                    Capsule()
+                        .fill(isSelected ? Color.blue : Color.white.opacity(0.9))
+                )
+                .overlay(
+                    Capsule()
+                        .stroke(Color.blue.opacity(0.3), lineWidth: 1)
+                )
+        }
+    }
+}
+
